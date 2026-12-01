@@ -31,6 +31,7 @@
 #include "hierarchy.h"
 #include "trains.h"
 #include "tier0/vcrmode.h"
+#include "world_edge.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -38,6 +39,10 @@
 extern ConVar think_limit;
 
 ConVar	npc_vphysics	( "npc_vphysics","0");
+
+// The engine takes about 40 ms to answer a spatial partition query whose box straddles the edge of the world; see world_edge.h.
+ConVar	sv_worldedge_guard	( "sv_worldedge_guard", "1", 0, "Keep spatial partition queries and trigger checks away from the edge of the world, where the engine takes about 40 ms per query (0 = off)" );
+
 //-----------------------------------------------------------------------------
 // helper method for trace hull as used by physics...
 //-----------------------------------------------------------------------------
@@ -783,6 +788,17 @@ void CPhysicsPushedEntities::GenerateBlockingEntityList()
 
 		Vector vecAbsMins, vecAbsMaxs;
 		pPusher->CollisionProp()->WorldSpaceAABB( &vecAbsMins, &vecAbsMaxs );
+
+		// The engine takes ~40 ms to answer for a box across the edge of the world (see world_edge.h).  Only the part of
+		// the box inside the world can hold anything that matters, so ask about that part alone.
+		if ( UTIL_BoxNearWorldEdge( vecAbsMins, vecAbsMaxs ) )
+		{
+			if ( !UTIL_TrimBoxToWorld( vecAbsMins, vecAbsMaxs ) )
+			{
+				continue;
+			}
+		}
+
 		partition->EnumerateElementsInBox( PARTITION_ENGINE_NON_STATIC_EDICTS, vecAbsMins, vecAbsMaxs, false, &blockerEnum );
 
 		//Go back throught the generated list.
@@ -820,6 +836,16 @@ void CPhysicsPushedEntities::GenerateBlockingEntityListAddBox( const Vector &vec
 			else
 			{
 				vecAbsMaxs[iAxis] -= vecMoved[iAxis];
+			}
+		}
+
+		// The engine takes ~40 ms to answer for a box across the edge of the world (see world_edge.h).  Only the part of
+		// the box inside the world can hold anything that matters, so ask about that part alone.
+		if ( UTIL_BoxNearWorldEdge( vecAbsMins, vecAbsMaxs ) )
+		{
+			if ( !UTIL_TrimBoxToWorld( vecAbsMins, vecAbsMaxs ) )
+			{
+				continue;
 			}
 		}
 

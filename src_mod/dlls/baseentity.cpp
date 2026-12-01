@@ -55,6 +55,7 @@
 #include "movetype_push.h"
 #include "vstdlib/ICommandLine.h"
 #include "vphysics/friction.h"
+#include "world_edge.h"
 #include <ctype.h>
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -2014,7 +2015,15 @@ void CBaseEntity::PhysicsTouchTriggers( const Vector *pPrevAbsOrigin )
 		}
 		if ( isTriggerCheckSolids )
 		{
-			engine->TriggerMoved( pEdict );
+			// The engine takes ~40 ms to answer for a trigger whose box straddles the edge of the world (see world_edge.h).
+			// Only the sliver of such a trigger that is still inside the world could touch anything, so leave it alone until
+			// it is clear of the edge again.
+			Vector vecSurroundMins, vecSurroundMaxs;
+			CollisionProp()->WorldSpaceSurroundingBounds( &vecSurroundMins, &vecSurroundMaxs );
+			if ( !UTIL_BoxNearWorldEdge( vecSurroundMins, vecSurroundMaxs ) )
+			{
+				engine->TriggerMoved( pEdict );
+			}
 		}
 	}
 }
